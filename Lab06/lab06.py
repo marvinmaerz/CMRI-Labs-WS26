@@ -5,7 +5,6 @@ Computational Magnetic Resonance Imaging (CMRI) 2026/2027 Winter semester
 - Email           : <jinho.kim@fau.de>
 - Contact         : <haiting.huang@fau.de>
 """
-
 from typing import Tuple
 
 import h5py
@@ -62,8 +61,11 @@ class Lab06_op:
         """
         # task 2.1.1
         # Your code here ...
-
-        acs = None
+        PE, RO, nCoil = kdata.shape
+        center = PE // 2
+        start_idx = center - nACS // 2
+        acs = np.zeros((nACS, RO, nCoil), dtype=complex)
+        acs = kdata[start_idx : start_idx + nACS, :, :]
         return acs
 
     def get_block_h(self, kernel_size: Tuple[int, int], R: int) -> int:
@@ -77,8 +79,9 @@ class Lab06_op:
         """
         # task 2.1.2
         # Your code here ...
-
-        return None
+        kernel_PE = kernel_size[0]
+        block_height = (kernel_PE - 1) * R + 1
+        return block_height
 
     def get_block_w(self, kernel_size: Tuple[int, int]) -> int:
         """
@@ -90,8 +93,7 @@ class Lab06_op:
         """
         # task 2.1.3
         # Your code here ...
-
-        return None
+        return kernel_size[1]  # kernel_RO
 
     def get_n_b(self, nACS: int, kernel_size: Tuple[int, int], R: int, **kwargs) -> int:
         """
@@ -109,8 +111,10 @@ class Lab06_op:
 
         # task 2.1.4
         # Your code here ...
+        block_h = get_block_h(kernel_size, R)
+        block_w = get_block_w(kernel_size)
 
-        n_b = None
+        n_b = (nACS - block_h + 1) * (self.RO - block_w + 1)
 
         return n_b
 
@@ -124,8 +128,9 @@ class Lab06_op:
         """
         # task 2.1.5
         # Your code here ...
+        kernel_PE, kernel_RO = kernel_size
 
-        n_kc = None
+        n_kc = kernel_PE * kernel_RO * self.nCoil
 
         return n_kc
 
@@ -151,8 +156,25 @@ class Lab06_op:
 
         # task 2.1.6
         # Your code here ...
-        src = None
-        targ = None
+        kernel_PE, kernel_RO = kernel_size
+        n_b = get_n_b(nACS, kernel_size, R)
+        n_kc = get_n_kc(kernel_size)
+        block_h = get_block_h(kernel_size, R)
+        block_w = self.get_block_w(kernel_size)
+        t0 = (kernel_PE // 2 - 1) * R + 1  # first traget row in block
+        t1 = t0 + R - 1  # one past target row
+        center = kernel_RO // 2
+
+        src = np.zeros((n_b, n_kc), dtype=complex)
+        targ = np.zeros((R-1, n_b, self.nCoil), dtype=complex)
+
+        i = 0
+        for y in range(nACS - block_h + 1):
+            for x in range(self.RO - block_w + 1):
+                block = acs[y : y + block_h, x : x + block_w, :]  # [block_h, block_w, nCoil]
+                src[i] = block[::R].flatten()  # [kernel_PE, kernel_RO, nCoil].flatten() into [n_kc]
+                targ[:, i, :] = block[t0 : t1, center, :]  # [R-1, nCoil]
+                i += 1
 
         return src, targ
 
@@ -169,8 +191,7 @@ class Lab06_op:
         """
         # task 2.1.7
         # Your code here ...
-
-        weights = None
+        weights = pinv(src) @ targ
         return weights
 
     def get_mask(self, kdata: np.ndarray, R: int) -> np.ndarray:
@@ -185,8 +206,8 @@ class Lab06_op:
         """
         # task 2.2.1
         # Your code here ...
-
-        mask = None
+        mask = np.zeros_like(kdata)
+        mask[::R, :] = 1
         return mask
 
     def undersample(self, kdata: np.ndarray, R: int, acs: np.ndarray, nACS: int, **kwargs) -> np.ndarray:
@@ -206,7 +227,11 @@ class Lab06_op:
 
         # task 2.2.2
         # Your code here ...
-        undersampled = None
+        mask = get_mask(kdata, R)
+        start_idx = self.PE // 2 - nACS // 2
+
+        undersampled = kdata * mask
+        undersampled[start_idx : start_idx + nACS] = acs
 
         return undersampled
 
@@ -221,7 +246,8 @@ class Lab06_op:
         """
         # task 2.3.1
         # Your code here ...
-        return None
+        ps = (kernel_PE // 2 - 1) * R
+        return ps
 
     def get_pad_PE_down(self, kernel_PE: int, R: int) -> int:
         """
@@ -234,7 +260,9 @@ class Lab06_op:
         """
         # task 2.3.1
         # Your code here ...
-        return None
+        gap = ((self.PE - 2) // R) * R
+        ps = gap + (kernel_PE // 2) * R - (self.PE - 1)
+        return ps
 
     def get_pad_RO_left(self, kernel_RO: int) -> int:
         """
@@ -246,7 +274,8 @@ class Lab06_op:
         """
         # task 2.3.1
         # Your code here ...
-        return None
+        ps = kernel_RO // 2
+        return ps
 
     def get_pad_RO_right(self, kernel_RO: int) -> int:
         """
@@ -258,7 +287,8 @@ class Lab06_op:
         """
         # task 2.3.1
         # Your code here ...
-        return None
+        ps = kernel_RO // 2
+        return ps
 
     def zero_padding(self, input_k: np.ndarray, kernel_size: Tuple[int, int], R: int, **kwargs) -> np.ndarray:
         """
@@ -279,7 +309,13 @@ class Lab06_op:
 
         # task 2.3.2
         # Your code here ...
-        zp_kdata = None
+        kernel_PE, kernel_RO = kernel_size
+        pad_PE_up = get_pad_PE_up(kernel_PE, R)
+        pad_PE_down = get_pad_PE_down(kernel_PE, R)
+        pad_RO_left = get_pad_RO_left(kernel_RO)
+        pad_RO_right = get_pad_RO_right(kernel_RO)
+
+        zp_kdata = np.pad(input_k, pad_width=((pad_PE_up, pad_PE_down), (pad_RO_left, pad_RO_right), (0, 0)), mode="constant")  # constant default is zero padding
 
         return zp_kdata
 
@@ -302,7 +338,20 @@ class Lab06_op:
 
         # task 2.4.1
         # Your code here ...
-        grappa_k = None
+        kernel_PE, kernel_RO = kernel_size
+        block_h = get_block_h(kernel_size, R)
+        block_w = kernel_RO
+        zero_padded = zero_padding(kdata_us, kernel_size, R)
+        t0 = (kernel_PE // 2 - 1) * R + 1
+        t1 = t0 + R - 1
+        center = kernel_RO // 2
+
+        for y in range(0, zero_padded.shape[0] - block_h + 1, R):
+            for x in range(0, zero_padded.shape[1] - block_w + 1):
+                src = zero_padded[y : y + block_h, x : x + block_w, :][::R].flatten()
+                zero_padded[y + t0 : y + t1, x + center, :] = src @ weights
+
+        grappa_k = zero_padded
 
         return grappa_k
 
@@ -322,7 +371,11 @@ class Lab06_op:
 
         # task 2.5.1
         # Your code here ...
-        padded_input_k = None
+        kernel_PE, kernel_RO = kernel_size
+        pad_PE_up = get_pad_PE_up(kernel_PE, R)
+        pad_RO_left = get_pad_RO_left(kernel_RO)
+
+        padded_input_k = padded_input_k[pad_PE_up : pad_PE_up + self.PE, pad_RO_left : pad_RO_left + self.RO]
 
         return padded_input_k
 
@@ -338,8 +391,8 @@ class Lab06_op:
         """
         # task 2.6.1
         # Your code here ...
-        dc_k = None
-
+        measured_positions = kdata_us != 0
+        dc_k = np.where(measured_positions, kdata_us, input_k)
         return dc_k
 
     def run_grappa(self, kdata: np.ndarray, nACS: int, kernel_size: Tuple[int, int], R: int) -> np.ndarray:
@@ -372,6 +425,7 @@ if __name__ == "__main__":
     # This import is necessary to run the code cell-by-cell
     from lab06 import *
 
+    save_plots = False
     # %% 1.1 Load data
     op = Lab06_op()
     kdata, sens_maps, noise_maps, psi = op.load_data()
