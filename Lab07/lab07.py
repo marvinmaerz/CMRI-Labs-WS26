@@ -59,7 +59,7 @@ class Lab07_op:
         """
         # task 2.3.1
         # Your code here ...
-        nufft_ob = None
+        nufft_ob = NUFFT_Forward_OP(im_size=im_size, grid_size=grid_size).to(self.device)
         return nufft_ob
 
     def get_nufft_adj_ob(self, im_size: Tuple[int, int], grid_size: Tuple[int, int]) -> tkbn.KbNufftAdjoint:
@@ -78,7 +78,7 @@ class Lab07_op:
         """
         # task 2.3.2
         # Your code here ...
-        nufft_adj_ob = None
+        nufft_adj_ob = NUFFT_Adjoint_OP(im_size=im_size, grid_size=grid_size).to(self.device)
         return nufft_adj_ob
 
     def get_nufft_kdata(self, kdata: np.ndarray, dc_weights: Optional[np.ndarray] = None) -> torch.Tensor:
@@ -97,11 +97,14 @@ class Lab07_op:
 
         # task 2.3.3
         # Your code here ...
+        R, S, C = kdata.shape
         if dc_weights is not None:
-            kdata_nufft = None
+            dc_weights = np.expand_dims(dc_weights, 2)  # shape [Readout, Spokes, 1] for broadcasting with kdata
+            kdata_nufft = kdata_nufft * dc_weights
 
-        kdata_nufft = None
-
+        kdata_nufft = kdata_nufft.transpose((2,0,1))  # [C,R,S]
+        kdata_nufft = kdata_nufft.reshape((1, C, R * S))  # first dim is batch
+        kdata_nufft = torch.from_numpy(kdata_nufft).to(torch.complex64).to(self.device)
         return kdata_nufft
 
     def get_nufft_traj(self, traj: np.ndarray) -> torch.Tensor:
@@ -117,11 +120,19 @@ class Lab07_op:
             traj_stack: Trajectory of the k-space data in the format that NUFFT operator can use. (shape of [2, Readout*Spokes])
         """
         # task 2.3.3
-        # Your code here ...
+        # TODO Your code here ...
+        R, S = traj.shape
 
-        # To make the range of traj to [-PI ~ PI]
-        traj_nufft = None
-        traj_stack = None
+        # Required shape
+        traj_nufft = traj.copy()
+        traj_nufft_real = traj_nufft.real.flatten()  # [R*S]
+        traj_nufft_im = traj_nufft.imag.flatten()  # [R*S]
+        traj_stack = np.stack((traj_nufft_real, traj_nufft_im), axis=0)  #  [2, R*S]
+
+        # Make the range of traj to [-PI ~ PI]
+        traj_stack *= 2  # range [-1, 1]
+        traj_stack *= self.PI  # range [-PI, PI]
+        traj_stack = torch.from_numpy(traj_stack).to(torch.float32).to(self.device)
 
         return traj_stack
 
@@ -138,7 +149,12 @@ class Lab07_op:
         """
         # task 2.3.3
         # Your code here ...
-        sens_maps_nufft = None
+        R_half, C = sens_maps.shape[0], sens_maps.shape[2]
+
+        sens_maps_nufft = sens_maps.copy()
+        sens_maps_nufft = sens_maps.transpose((2, 0, 1))  # [C, R//2, R//2]
+        sens_maps_nufft = np.expand_dims(sens_maps_nufft, axis=0)  # [B(1), C, R//2, R//2]
+        sens_maps_nufft = torch.from_numpy(sens_maps_nufft).to(torch.complex64).to(self.device)
 
         return sens_maps_nufft
 
@@ -172,17 +188,19 @@ class Lab07_op:
 
         # task 2.3.4
         # Your code here ...
-        im_size = None
-        grid_size = None
+        R = kdata.shape[0]
+        im_size = (R // 2, R // 2)
+        grid_size = (R, R)
 
-        nufft_adj_ob = None
+        nufft_adj_ob: tkbn.KbNufftAdjoint = get_nufft_adj_ob(im_size, grid_size)
 
-        nufft_kdata = None
-        nufft_traj = None
-        nufft_sm = None
+        nufft_kdata = get_nufft_kdata(kdata, dc_weights)
+        nufft_traj = get_nufft_traj(traj)
+        nufft_sm = get_nufft_sens_maps(sens_maps)
 
         # Reconstruction
-        recon_NUFFT = None
+        recon_NUFFT = nufft_adj_ob(nufft_kdata, nufft_traj, smaps=nufft_sm, norm="ortho")
+        recon_NUFFT = recon_NUFFT.squeeze().cpu().numpy()
 
         return recon_NUFFT
 
@@ -212,7 +230,12 @@ class Lab07_op:
         """
         # task 2.4.1
         # Your code here ...
-        grad = None
+        B, C, R_half, _ = u.shape
+
+        K_times_u = nufft_ob(u, nufft_traj, smaps=nufft_sm, norm="ortho")  # forward prediction K * u
+        err = K_times_u - g
+        K_T = nufft_adj_ob(err, nufft_traj, smaps=nufft_sm, norm="ortho")  # K^T * (K*u - g)
+        grad = 2 * K_T
 
         return grad
 
@@ -252,26 +275,29 @@ class Lab07_op:
 
         # task 2.4.2
         # Your code here ...
-        N_ro, *_ = kdata.shape
-        im_size = (N_ro // 2, N_ro // 2)
-        grid_size = (N_ro, N_ro)
 
-        nufft_ob = None
-        nufft_adj_ob = None
+        R, S, C = kdata.shape
+        im_size = (R // 2, R // 2)
+        grid_size = (R, R)
 
-        nufft_traj = None
-        nufft_sm = None
+        nufft_ob = get_nufft_ob(im_size, grid_size)
+        nufft_adj_ob = get_nufft_adj_ob(im_size, grid_size)
 
-        u = None
-        g = None
+        nufft_traj = get_nufft_traj(traj)
+        nufft_sm = get_nufft_sens_maps(sens_maps)
+
+        u = torch.zeros((1, 1, R // 2, R // 2), dtype=nufft_sm.dtype, device=self.device)   # [Batch(1), Channels, Readout // 2, Readout // 2]
+        g = get_nufft_kdata(kdata)
+
+        stepsize = 0.01
 
         nmse_gd = []
         grad_norms = []
         recons_gd = []
         with tqdm(total=iter, unit="iter", leave=True) as pbar:
             for ii in range(iter):
-                grad = None
-                u = None
+                grad = calc_grad(nufft_ob, nufft_adj_ob, nufft_traj, nufft_sm, u, g)
+                u = u - stepsize * grad
 
                 grad_norm = torch.norm(grad).cpu().numpy()
                 abs_u = np.abs(u.squeeze().cpu().numpy())
@@ -318,24 +344,26 @@ class Lab07_op:
             nmse: Normalized mean squared error of the reconstructed images at each iteration. (shape of [iter])
         """
         # task 3.1
-        # Your code here ...
-        x = None
-        r = None
-        p = None
-        rt_r = None
+        # TODO Your code here ...
+        dtype = nufft_sm.dtype
+        x = torch.zeros((1, 1, *im_size), dtype=dtype, device=self.device)
+        r = nufft_adj_ob(nufft_kdata, nufft_traj, smaps=nufft_sm, norm="ortho")
+        p = r
+        rt_r = utils.my_dot(r, r)  # r^t * r = squre norm of residual
 
         gifs, nmse = [], []
         with tqdm(total=iter, unit="iter", leave=True) as pbar:
             for ii in range(iter):
-                Ap = None
-                alpha = None
-                x = None
-                r = None
-                rt_r_new = None
+                Kp = nufft_ob(p, nufft_traj, smaps=nufft_sm, norm="ortho")
+                Ap = nufft_adj_ob(Kp, nufft_traj, smaps=nufft_sm, norm="ortho")
+                alpha = rt_r / utils.my_dot(p, Ap)
+                x = x + alpha * p
+                r = r - alpha * Ap
+                rt_r_new = utils.my_dot(r, r)
                 if torch.sqrt(rt_r_new) < tol:
                     break
-                beta = None
-                p = None
+                beta = rt_r_new / rt_r
+                p = r + beta * p
 
                 # update rt_r for the next iteration
                 rt_r = rt_r_new
@@ -376,7 +404,7 @@ class Lab07_op:
             title: Title for the gif. Default: None
 
         Returns:
-            x: Reconstructed image from the k-space data using the CG SENSE method. (absolute valued np.ndarray, shape of [Readout // 2, Readout // 2])
+            x - Reconstructed image from the k-space data using the CG SENSE method. (absolute valued np.ndarray, shape of [Readout // 2, Readout // 2])
             nmse: Normalized mean squared error of the reconstructed images at each iteration. (shape of [iter])
         """
         # PLEASE IGNORE HERE AND DO NOT MODIFY THIS PART.
@@ -421,31 +449,61 @@ if __name__ == "__main__":
     # This import is necessary to run the code cell-by-cell
     from lab07 import *
 
+    save_plots = False
     # %% 2.1 Load data
     op = Lab07_op()
     kdata, sens_maps, traj, dc_weights, gt = op.load_data()
 
     # 2.2 plot kdata, sampling trajectory, ground truth
-
+    utils.imshow(
+        [kdata, traj, gt],
+        titles=["kdata", "sampling trajectory", "ground truth"],
+        filename="task_2-2_input.png" if save_plots else None
+    )
 
     # %% 2.3 NUFFT reconstruction
-    recon_NUFFT = None
+    recon_NUFFT = op.nufft_recon(kdata, traj, sens_maps, dc_weights)
 
     # plot fully sampled ground truth and the single NUFFT reconstruction
-
+    utils.imshow(
+        [recon_NUFFT], titles=["Single NUFFT reconstruction"],
+        filename="task_2-3_recon_NUFFT.png" if save_plots else None
+    )
 
     # %% 2.4 Gradient descent NUFFT reconstruction
     iters = 100
     stepsize = 1e-2
 
-    recon_gd = None
+    recons_gd, nmse_gd, grad_norm = op.nufft_gd_recon(gt, kdata, traj, sens_maps, iter=300)
+    utils.imshow(
+        [recons_gd[-1]], titles=["Gradient descent nufft reconstruction"],
+        filename="task_2-4_gd_recon.png" if save_plots else None
+    )
 
     # %% 2.5 Plot reconstructions
     # 2.5.1 plot fully sampled ground truth, single NUFFT reconstruction, gradient descent NUFFT reconstruction
 
+
     # 2.5.2 plot difference images of single NUFFT reconstruction and gradient descent NUFFT reconstruction to ground truth
+    recon_imgs = [recon_NUFFT, recons_gd[-1]]
+    recon_imgs = [utils.normalization(i) for i in recon_imgs]
+    gt_norm = utils.normalization(gt)
+
+    utils.imshow(
+        [gt_norm - i for i in recon_imgs],
+        titles=["NUFFT", "Gradient Descent"],
+        suptitle="Error images",
+        filename="task_2-5-2_error_images.png" if save_plots else None
+    )
 
     # 2.5.3 plot RMSE and L2 norm over iterations
+    f, a = plt.subplots(1, 2, figsize=(10, 5))
+    for i, (d, title) in enumerate(zip([nmse_gd, grad_norm], ["RMSE", "L2 Norm"])):
+        a[i].plot(d)
+        a[i].set_title(title)
+        a[i].set_xlabel("Iterations")
+        a[i].set_ylabel(title)
+    plt.show()
 
     # 2.5.4 play around with hyperparameters
     iters = None
@@ -457,7 +515,7 @@ if __name__ == "__main__":
 
 
     # %% 3.1 CG-SENSE
-    recon_cg, nmse_cg = None
+    recon_cg, nmse_cg = op.cg_sense(kdata, traj, sens_maps, gt=gt)
 
     # 3.2 compare the convergence bahavior of CG and GD using NMSE
 
@@ -471,11 +529,11 @@ if __name__ == "__main__":
     # generate noise in k-space
     knoise = None
 
-    noise_cg, _ = None
+    noise_cg, _ = None, None
 
     # compare to the reconstruction with only one iteration
     maxit = 1
-    noise_recon, _ = None
+    noise_recon, _ = None, None
 
     # compare these two noise reconstructions
 
