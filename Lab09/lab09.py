@@ -94,7 +94,7 @@ class Lab09_op:
 
         """
         # task 1.1.2
-        # Your code here ...
+        # TODO Your code here ...
 
         input_data = None
         labels_data = None
@@ -113,7 +113,7 @@ class Lab09_op:
 
         """
         # task 1.1.3
-        # Your code here ...
+        # TODO Your code here ...
 
         nSamples = None
         return nSamples
@@ -130,7 +130,7 @@ class Lab09_op:
 
         """
         # task 1.1.3
-        # Your code here ...
+        # TODO Your code here ...
 
         nFeatures = None
         return nFeatures
@@ -147,7 +147,7 @@ class Lab09_op:
 
         """
         # task 1.1.3
-        # Your code here ...
+        # TODO Your code here ...
 
         nLabels = None
         return nLabels
@@ -166,7 +166,7 @@ class Lab09_op:
 
         """
         # task 1.1.4
-        # Your code here ...
+        # TODO Your code here ...
 
         return train_input_norm, test_input_norm
 
@@ -196,7 +196,7 @@ class Lab09_op:
         nTrainSamples = None
 
         # Split train_input into training and validation sets
-        # Your code here ...
+        # TODO Your code here ...
 
         return x_train, y_train, x_val, y_val
 
@@ -223,7 +223,7 @@ class Lab09_op:
             dataloader (DataLoader):    DataLoader for the input and label data
         """
         # task 1.1.6
-        # Your code here ...
+        # TODO Your code here ...
         
         dataloader = None
 
@@ -248,7 +248,7 @@ class Lab09_op:
             model (nn.Sequential):  Neural network model
         """
         # task 1.2.1
-        # Your code here ...
+        # TODO Your code here ...
 
         model = None
 
@@ -265,7 +265,7 @@ class Lab09_op:
             loss (Union[nn.CrossEntropyLoss, nn.BCELoss]):  Loss function
         """
         # task 1.2.2
-        # Your code here ...
+        # TODO Your code here ...
 
         loss = None
 
@@ -283,7 +283,7 @@ class Lab09_op:
             optimizer (torch.optim.Adam):  Optimizer
         """
         # task 1.2.2
-        # Your code here ...
+        # TODO Your code here ...
 
         optimizer = None
 
@@ -312,7 +312,7 @@ class Lab09_op:
 
         """
         # task 1.2.2
-        # Your code here ...
+        # TODO Your code here ...
 
         accuracy = None
 
@@ -331,7 +331,7 @@ class Lab09_op:
     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """
         Trains a model and returns the training and validation loss and accuracy.
-        Complete the code where (*) is marked.
+        TODO Complete the code where (*) is marked.
 
         Args:
             model:              The model to train.
@@ -351,7 +351,7 @@ class Lab09_op:
         # PLEASE IGNORE HERE AND DO NOT MODIFY THIS PART.
         compute_accuracy = kwargs.get("compute_accuracy", self.compute_accuracy)
 
-        # task 1.3
+        # TODO task 1.3
         loss_train = np.zeros(num_epochs)
         acc_train = np.zeros(num_epochs)
         loss_val = np.zeros(num_epochs)
@@ -433,7 +433,7 @@ class Lab09_op:
                    unittest: bool = False, **kwargs) -> float:
         """
         Predict the labels using the trained model.
-        Complete the code where (*) is marked.
+        TODO Complete the code where (*) is marked.
 
         Args:
             model (nn.Sequential):      Neural network model
@@ -446,7 +446,7 @@ class Lab09_op:
         # PLEASE IGNORE HERE AND DO NOT MODIFY THIS PART.
         compute_accuracy = kwargs.get("compute_accuracy", self.compute_accuracy)
 
-        # task 1.4
+        # TODO task 1.4
         if checkpoint is not None:
             model.load_state_dict(torch.load(checkpoint)["model"]) if not unittest else model.load_state_dict(torch.load(checkpoint, map_location="cpu", weights_only=False)["model"])
         
@@ -488,7 +488,7 @@ class Lab09_op:
             dataloader (DataLoader):    DataLoader for the input and label data
         """
         # task 2.1.2
-        # Your code here ...
+        # TODO Your code here ...
 
         dataloader = None
 
@@ -505,7 +505,7 @@ class ex2_CNN5layers_FC(nn.Module):
         super().__init__()
 
         # Initialize the layers
-        # Your code here ...
+        # TODO Your code here ...
 
     def forward(self, x):
         """
@@ -517,7 +517,7 @@ class ex2_CNN5layers_FC(nn.Module):
         Returns:
             x (torch.Tensor): Output tensor [Batch]
         """
-        # Your code here ...
+        # TODO Your code here ...
 
         x = None
         return x
@@ -532,7 +532,7 @@ class ex2_CNN1layer_global_avg(nn.Module):
         super().__init__()
 
         # Initialize the layers
-        # Your code here ...
+        # TODO Your code here ...
 
     def forward(self, x):
         """
@@ -544,7 +544,7 @@ class ex2_CNN1layer_global_avg(nn.Module):
         Returns:
             x (torch.Tensor): Output tensor [Batch]
         """
-        # Your code here ...
+        # TODO Your code here ...
 
         x = None
 
@@ -558,7 +558,7 @@ class ex2_CNN5layers_global_avg(nn.Module):
         super().__init__()
 
         # Initialize the layers
-        # Your code here ...
+        # TODO Your code here ...
 
     def forward(self, x):
         """
@@ -570,7 +570,7 @@ class ex2_CNN5layers_global_avg(nn.Module):
         Returns:
             x (torch.Tensor): Output tensor [Batch]
         """
-        # Your code here ...
+        # TODO Your code here ...
 
         x = None
 
@@ -582,10 +582,10 @@ if __name__ == "__main__":
 
     op = Lab09_op()
 
-
+    save_plots = False
     # %% 1.1.1 Load data for exercise 1
     dpath = Path("/home/woody/mrvl/mrvl101h/CMRI/Lab09") / "data" / "dti"
-    train_data, test_data = None
+    train_data, test_data = op.load_data_ex1(dpath=None)
 
     # %% 1.1.2 extract features
     train_data_input, train_data_label = None
@@ -642,7 +642,7 @@ if __name__ == "__main__":
     model_2 = None
     model_3 = None
 
-    # %% 2.3 Train CNN models
+    # %% 2.3 Train CNN models/re
     criterion = None
     lr = 1e-3
     epochs = 300
